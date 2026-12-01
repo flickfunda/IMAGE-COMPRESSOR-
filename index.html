@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Free Image Compressor – Reduce Photo Size Online</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef2f6;--card:#fff;--ink:#14213d;--mute:#5b6b82;--line:#d5dde8;--acc:#1d4ed8;--accink:#fff;--ok:#157347}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1522;--card:#17202f;--ink:#e8eef8;--mute:#93a4bd;--line:#2a374b;--acc:#6aa0ff;--accink:#0e1522;--ok:#5ad19a}}
+:root[data-theme="dark"]{--bg:#0e1522;--card:#17202f;--ink:#e8eef8;--mute:#93a4bd;--line:#2a374b;--acc:#6aa0ff;--accink:#0e1522;--ok:#5ad19a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:28px 16px 48px}
+h1{font-size:clamp(1.7rem,6vw,2.4rem);line-height:1.15;margin:0 0 8px;letter-spacing:-.02em}
+.sub{color:var(--mute);margin:0 0 22px}
+.drop{display:block;border:2px dashed var(--acc);border-radius:14px;background:var(--card);padding:34px 16px;text-align:center;cursor:pointer}
+.drop.over{background:color-mix(in srgb,var(--acc) 10%,var(--card))}
+.drop b{font-size:1.1rem}
+.drop span{display:block;color:var(--mute);font-size:.92rem;margin-top:4px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.drop:focus-within{outline:3px solid var(--acc);outline-offset:3px}
+.ctl{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.ctl label{display:block;font-size:.9rem;color:var(--mute);margin-bottom:6px}
+.ctl .full{grid-column:1/-1}
+select,input[type=number]{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.row{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:10px}
+.row img{width:56px;height:56px;object-fit:cover;border-radius:8px;flex:none;background:var(--bg)}
+.info{flex:1;min-width:0;font-size:.9rem}
+.name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sizes{color:var(--mute)}
+.save{color:var(--ok);font-weight:700}
+a.btn,button{background:var(--acc);color:var(--accink);border:0;border-radius:9px;padding:9px 14px;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+button.alt{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+.bar{display:none;justify-content:space-between;align-items:center;margin-top:16px;gap:10px;flex-wrap:wrap}
+.note{margin-top:28px;color:var(--mute);font-size:.88rem}
+@media (max-width:480px){.ctl{grid-template-columns:1fr}.row{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<main>
+<h1>Compress images without losing quality</h1>
+<p class="sub">Reduce JPG, PNG and WebP file size right in your browser. Your photos never leave your device.</p>
+
+<label class="drop" id="drop">
+  <input type="file" id="file" accept="image/*" multiple>
+  <b>Tap to choose photos</b>
+  <span>or drop them here · JPG, PNG, WebP</span>
+</label>
+
+<div class="ctl">
+  <div class="full"><label for="q">Quality: <b id="qv">75</b>%</label><input type="range" id="q" min="20" max="95" value="75"></div>
+  <div><label for="fmt">Output format</label><select id="fmt"><option value="image/jpeg">JPG</option><option value="image/webp">WebP (smallest)</option></select></div>
+  <div><label for="mw">Max width (px, optional)</label><input type="number" id="mw" placeholder="e.g. 1600" min="100"></div>
+</div>
+
+<div id="list"></div>
+<div class="bar" id="bar"><span id="total" class="sizes"></span><button class="alt" id="all">Download all</button></div>
+
+<p class="note">Tip: for WhatsApp or form uploads, 70–80% quality and 1600 px width usually cuts the size by 70–90% with no visible difference.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const fileIn=$('file'),list=$('list'),drop=$('drop');
+let items=[];
+const kb=b=>b>1048576?(b/1048576).toFixed(2)+' MB':Math.max(1,Math.round(b/1024))+' KB';
+const ext={'image/jpeg':'jpg','image/webp':'webp'};
+
+$('q').oninput=e=>{$('qv').textContent=e.target.value;run()};
+$('fmt').onchange=run;$('mw').onchange=run;
+fileIn.onchange=()=>add(fileIn.files);
+['dragover','dragenter'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>add(e.dataTransfer.files));
+
+function add(fs){
+  for(const f of fs){ if(f.type.startsWith('image/')) items.push({f,url:URL.createObjectURL(f),out:null}); }
+  run();
+}
+function load(url){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url})}
+async function squeeze(it){
+  const img=await load(it.url),type=$('fmt').value,q=$('q').value/100,mw=parseInt($('mw').value)||0;
+  let w=img.naturalWidth,h=img.naturalHeight;
+  if(mw&&w>mw){h=Math.round(h*mw/w);w=mw}
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const x=c.getContext('2d');
+  if(type==='image/jpeg'){x.fillStyle='#fff';x.fillRect(0,0,w,h)}
+  x.drawImage(img,0,0,w,h);
+  const blob=await new Promise(r=>c.toBlob(r,type,q));
+  if(it.outUrl)URL.revokeObjectURL(it.outUrl);
+  it.out=blob;it.outUrl=URL.createObjectURL(blob);
+}
+async function run(){
+  for(const it of items){try{await squeeze(it)}catch(e){it.out=null}}
+  render();
+}
+function render(){
+  list.innerHTML='';let a=0,b=0;
+  for(const it of items){
+    if(!it.out)continue;
+    a+=it.f.size;b+=it.out.size;
+    const pct=Math.round((1-it.out.size/it.f.size)*100);
+    const base=it.f.name.replace(/\.[^.]+$/,'')+'-compressed.'+ext[$('fmt').value];
+    const r=document.createElement('div');r.className='row';
+    r.innerHTML='<img alt=""><div class="info"><div class="name"></div><div class="sizes"></div></div><a class="btn" download>Download</a>';
+    r.querySelector('img').src=it.outUrl;
+    r.querySelector('.name').textContent=it.f.name;
+    r.querySelector('.sizes').innerHTML=kb(it.f.size)+' → <b>'+kb(it.out.size)+'</b> <span class="save">'+(pct>0?'−'+pct+'%':'no gain')+'</span>';
+    const d=r.querySelector('a');d.href=it.outUrl;d.download=base;
+    list.appendChild(r);
+  }
+  const bar=$('bar');
+  bar.style.display=b?'flex':'none';
+  $('total').textContent=b?'Total: '+kb(a)+' → '+kb(b):'';
+}
+$('all').onclick=()=>{document.querySelectorAll('#list a.btn').forEach((a,i)=>setTimeout(()=>a.click(),i*350))};
+</script>
+</body>
+</html>
